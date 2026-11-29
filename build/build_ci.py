@@ -139,6 +139,9 @@ def build(root: Path, out: Path, version: str, product: str) -> None:
     pyinstaller([
         str(root / "build" / "setup_gui.py"),
         "--onefile", "--name", "Setup-" + APP_NAME,
+        "--collect-submodules", "PySide6.QtCore",
+        "--collect-submodules", "PySide6.QtGui",
+        "--collect-submodules", "PySide6.QtWidgets",
         *common,
     ], cwd=root)
 
