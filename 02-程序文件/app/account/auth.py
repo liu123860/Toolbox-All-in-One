@@ -18,7 +18,8 @@ PBKDF2_ITERATIONS = 600_000
 SESSION_DAYS = 15.0
 LOCAL_TOKEN = "local-device"          # 本机免登录令牌
 
-MAIN_ADMIN = {"username": "admin", "phone": "13800000000", "email": "admin@example.com"}
+# 首次部署的默认模板：联系方式不写入代码，由部署者在首次启动时自行录入。
+MAIN_ADMIN = {"username": "admin", "phone": "", "email": ""}
 
 
 # ---------------------------------------------------------------- 密码哈希
