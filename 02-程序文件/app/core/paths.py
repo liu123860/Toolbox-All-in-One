@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "基本工具集齐工具箱"
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.0.0"
 
 _VENDORS_DIR_NAME = "vendor"
 
@@ -52,7 +52,18 @@ def data_dir() -> Path:
 
 
 def db_path() -> Path:
+    """兼容旧接口；无账号版不再使用 SQLite 账号库。"""
     return data_dir() / "toolbox.db"
+
+
+def settings_json_path() -> Path:
+    """无账号版：用户设置存本地 JSON。"""
+    return data_dir() / "settings.json"
+
+
+def stats_json_path() -> Path:
+    """无账号版：工具使用统计存本地 JSON（匿名，不含账号信息）。"""
+    return data_dir() / "tool_stats.json"
 
 
 def vendor_dir() -> Path:

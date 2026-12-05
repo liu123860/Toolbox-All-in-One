@@ -31,12 +31,14 @@ FORBIDDEN = ("c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\
 
 PRIVACY_SHORT = (
     "隐私政策摘要 / Privacy\n\n"
-    "本程序无广告、无付费、无遥测。账号与设置数据保存在本机 SQLite；\n"
-    "密码仅存加盐哈希。安装过程完全离线：发布包已内置在安装程序中，\n"
+    "本程序无账号、无广告、无付费、无遥测：没有注册/登录，不收集手机号邮箱。\n"
+    "设置与工具使用统计以匿名 JSON 保存在本机，不含任何身份信息，不上传。\n"
+    "安装过程完全离线：发布包已内置在安装程序中，\n"
     "安装器不联网、不访问 GitHub、不上传任何数据。\n"
     "安装仅写入当前用户选择目录，不修改系统级配置。\n"
     "完整政策见安装目录下的 PRIVACY.md 与仓库 PRIVACY.md。\n\n"
-    "No ads, no paid tiers, no telemetry. Data stays on this device.\n"
+    "No account, no ads, no paid tiers, no telemetry. Settings and tool stats\n"
+    "are stored locally as anonymous JSON. Nothing is uploaded.\n"
     "The installer is fully offline: the release package is embedded in this\n"
     "executable. It never downloads anything and never accesses GitHub."
 )

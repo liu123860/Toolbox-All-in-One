@@ -1,19 +1,13 @@
-"""主窗口：顶栏（搜索/账号/设置/管理入口）+ 侧栏分类 + 工具宫格 + 状态栏。"""
+"""主窗口：顶栏（搜索/设置）+ 侧栏分类 + 工具宫格 + 状态栏。无账号版。"""
 from __future__ import annotations
-
-from typing import Optional
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QScrollArea,
+    QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget,
+    QListWidgetItem, QMainWindow, QPushButton, QScrollArea,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
-from app.account.auth import logout
-from app.account.db import Database, User
-from app.account.ui import LoginDialog
-from app.admin.permissions import can
 from app.core.paths import APP_VERSION
 from app.core.plugin import ToolInfo
 from app.settings.manager import SettingsManager
@@ -100,7 +94,7 @@ class FlowLayout(QLayout):
 
 
 class PlaceholderToolWindow(QWidget):
-    """工具未实现时的占位窗口（当前 50 个工具均有真实实现）。"""
+    """工具未实现时的占位窗口（当前 80 个工具均有真实实现）。"""
 
     def __init__(self, tool: ToolInfo):
         super().__init__()
@@ -118,12 +112,9 @@ class PlaceholderToolWindow(QWidget):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, db: Database, settings: SettingsManager,
-                 user: Optional[User]):
+    def __init__(self, settings: SettingsManager):
         super().__init__()
-        self.db = db
         self.settings = settings
-        self.user = user
         self.setWindowTitle(f"基本工具集齐工具箱 v{APP_VERSION}")
         self.resize(1080, 700)
 
@@ -155,25 +146,6 @@ class MainWindow(QMainWindow):
         self.ed_search.textChanged.connect(self._refresh_grid)
         toplay.addWidget(self.ed_search)
         toplay.addStretch(1)
-
-        self.btn_admin = QToolButton()
-        self.btn_admin.setText("管理")
-        self.btn_admin.setToolTip("图形化管理界面")
-        self.btn_admin.clicked.connect(self._show_admin)
-        self.btn_admin.hide()
-        toplay.addWidget(self.btn_admin)
-
-        self.btn_code = QToolButton()
-        self.btn_code.setText("代码区")
-        self.btn_code.setToolTip("受限代码编辑区（小改动可执行 / 大改动禁止）")
-        self.btn_code.clicked.connect(self._show_code_editor)
-        self.btn_code.hide()
-        toplay.addWidget(self.btn_code)
-
-        self.btn_account = QPushButton("登录")
-        self.btn_account.setObjectName("accent")
-        self.btn_account.clicked.connect(self._account_clicked)
-        toplay.addWidget(self.btn_account)
 
         btn_settings = QToolButton()
         btn_settings.setText("⚙ 设置")
@@ -210,7 +182,6 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self._refresh_sidebar()
         self._refresh_grid()
-        self._refresh_account()
         self._apply_patch_text()
 
     # ---------------------------------------------------------------- 数据刷新
@@ -271,17 +242,6 @@ class MainWindow(QMainWindow):
 
         self.grid_lay.addStretch(1)
 
-    def _refresh_account(self):
-        if self.user:
-            self.btn_account.setText(self.user.username)
-            if self.user.role in ("admin", "main_admin"):
-                self.btn_admin.show()
-                self.btn_code.show()
-        else:
-            self.btn_account.setText("登录")
-            self.btn_admin.hide()
-            self.btn_code.hide()
-
     # ---------------------------------------------------------------- 动作
     def _open_tool(self, tool: ToolInfo):
         registry.record_open(tool.id)
@@ -300,56 +260,13 @@ class MainWindow(QMainWindow):
         widget.destroyed.connect(lambda *_: self._open_windows.pop(tool.id, None))
         widget.show()
 
-    def _account_clicked(self):
-        if self.user:
-            from PySide6.QtWidgets import QMenu
-            menu = QMenu(self)
-            menu.addAction("退出登录", self._logout)
-            menu.exec(self.mapToGlobal(self.btn_account.pos()))
-        else:
-            dlg = LoginDialog(self.db, self)
-            if dlg.exec() == LoginDialog.DialogCode.Accepted and dlg.user:
-                self.user = dlg.user
-                self.db.audit(self.user.username, "auto_session", "登录后进入主界面")
-        self._refresh_account()
-
-    def _logout(self):
-        logout(self.db)
-        self.user = None
-        self._refresh_account()
-
     def _show_settings(self):
         SettingsDialog(self.settings, self).exec()
 
-    def _show_admin(self):
-        if not can(self.user, "open_admin_panel"):
-            QMessageBox.warning(self, "无权限", "当前账号无权打开管理界面。")
-            return
-        from app.admin.ui import AdminDialog
-        AdminDialog(self.db, self.user, self).exec()
-        self._refresh_account()
-
-    def _show_code_editor(self):
-        if not can(self.user, "open_code_editor"):
-            QMessageBox.warning(self, "无权限", "当前账号无权使用代码编辑区。")
-            return
-        from app.admin.code_editor import CodeEditorDialog
-        dlg = CodeEditorDialog(self.db, self.user, self.settings, self)
-        dlg.patch_applied.connect(self._on_patch_applied)
-        dlg.exec()
-
-    def _on_patch_applied(self, values: dict):
-        self._apply_patch_text()
-        self._apply_theme()
-        self._refresh_sidebar()
-        self._refresh_grid()
-        self._refresh_account()
-
     def _apply_patch_text(self):
-        """读取受限补丁里的界面文案（数据文件，不是源码）。"""
-        from app.admin.patch_store import patch_value
-        self.lbl_logo.setText(str(patch_value("ui.welcome_text", "🧰 工具箱")))
-        self.lbl_footer.setText(str(patch_value("ui.footer_text", "")))
+        """无账号版：界面文案固定，不再读取管理员补丁。"""
+        self.lbl_logo.setText("🧰 工具箱")
+        self.lbl_footer.setText("")
 
     # ---------------------------------------------------------------- 热切换
     def _bind_settings(self):

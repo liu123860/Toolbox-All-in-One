@@ -1,7 +1,8 @@
 """基本工具集齐·免下载工具箱（开源版）— 程序入口。
 
-启动流程：初始化数据 → 首次部署创建本地管理员 → 恢复 15 天免登录会话 → 主窗口。
+无账号版：启动直接进入主窗口，无登录/注册/管理员。
 便携版：--portable 或程序目录 portable.marker → 数据存程序目录、省资源。
+数据：设置与工具使用统计均为本地 JSON，不含任何账号信息。
 """
 from __future__ import annotations
 
@@ -11,9 +12,6 @@ from pathlib import Path
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from app.account import auth
-from app.account.db import Database
-from app.account.ui import AdminInitDialog
 from app.core.main_window import MainWindow
 from app.core.paths import APP_NAME, APP_VERSION, is_portable
 from app.settings.manager import SettingsManager
@@ -37,17 +35,9 @@ def main() -> int:
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
 
-    # ---- 数据与账号
-    db = Database()
-    if not db.has_admin():
-        dlg = AdminInitDialog(db)
-        if dlg.exec() != AdminInitDialog.DialogCode.Accepted:
-            return 0
-
     settings = SettingsManager(portable=is_portable())
-    user = auth.restore_session(db)
 
-    # ---- 工具注册 + 使用统计
+    # ---- 工具注册 + 使用统计（本地 JSON）
     defaults.register_defaults()
     registry.load_stats()
 
@@ -59,10 +49,8 @@ def main() -> int:
 
     app.setStyleSheet(build_qss(settings))
 
-    win = MainWindow(db, settings, user)
+    win = MainWindow(settings)
     win.show()
-    db.audit("system", "app_start", f"启动 v{APP_VERSION}"
-             + ("（便携版）" if is_portable() else ""))
     return app.exec()
 
 

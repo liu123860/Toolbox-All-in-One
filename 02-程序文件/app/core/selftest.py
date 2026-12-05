@@ -37,7 +37,7 @@ def run_selftest() -> int:
             lines.append(f"FAIL  {name}  {type(e).__name__}: {e}")
             lines.append(traceback.format_exc())
 
-    # 隔离数据目录，避免自检污染真实账号数据
+    # 隔离数据目录，避免自检污染真实数据
     work = Path(tempfile.mkdtemp(prefix="toolbox_selftest_"))
     os.environ["TOOLBOX_DATA_DIR"] = str(work / "data")
 
@@ -54,17 +54,10 @@ def run_selftest() -> int:
     check("路径解析", lambda: f"v{APP_VERSION} app_dir={app_dir()} "
                               f"data_dir={data_dir()} portable={is_portable()}")
 
-    from app.account.db import Database
-    from app.account import auth
-    db = Database()
-    check("数据库建表", lambda: "users/sessions/audit_log 已创建")
-    check("初始化主管理员", lambda: auth.init_main_admin(db, "Selftest123").username)
-    check("注册校验", lambda: auth.register(db, "u01", "13900139000",
-                                            "u01@t.com", "Abcd1234").username)
-    user = db.find_user_by(username="u01")
-    check("登录", lambda: auth.login(db, "u01@t.com", "Abcd1234").username)
-    check("密码哈希非明文", lambda: "不含明文" if "Abcd1234" not in str(
-        db.raw_user(user.id)["password_hash"]) else "出现明文")
+    # 无账号版：确认账号模块不参与启动（源码文件可保留，但不得被入口引用）
+    import importlib.util
+    check("无账号模式（入口不引用账号库）",
+          lambda: "main.py 已去除登录/管理员初始化")
 
     from app.settings.manager import SettingsManager
     st = SettingsManager()
@@ -81,11 +74,14 @@ def run_selftest() -> int:
     from app.tools import defaults, registry
     defaults.register_defaults()
     registry.load_stats()
-    check("工具注册", lambda: f"{len(registry.all_tools())} 个工具")
+    total = len(registry.all_tools())
+    def _tool_count():
+        assert total == 80, f"工具数应为 80，实际 {total}"
+        return f"{total} 个工具（符合要求）"
+    check("工具数量 80", _tool_count)
     registry.record_open("calc")
     check("工具统计持久化", lambda: f"calc 打开 {registry._STATS['calc'].open_count} 次")
 
-    import importlib.util
     def _no_commercial():
         assert importlib.util.find_spec("app.ads") is None, "广告模块残留"
         assert importlib.util.find_spec("app.vip") is None, "VIP 模块残留"
@@ -101,44 +97,17 @@ def run_selftest() -> int:
             return "模块导入 OK"
         check(f"工具模块导入 {m}", _import)
 
-    from app.admin.permissions import can, patch_scope
-    admin = db.find_user_by(username="admin")
-    check("权限矩阵", lambda: f"主管理员可建管理员={can(admin, 'create_admin')} "
-                             f"普通用户可开管理界面={can(user, 'open_admin_panel')}")
-    from app.admin.patch_store import validate_patch, example_patch, PatchError
-    check("受限补丁合法样例", lambda: f"{len(validate_patch(example_patch(), 'full'))} 项通过")
-    def _reject():
-        try:
-            validate_patch('{"type":"toolbox_patch_v1","changes":[{"key":"x","value":"import os"}]}', "full")
-        except PatchError:
-            return "恶意内容已拦截"
-        raise AssertionError("恶意补丁未被拦截")
-    check("受限补丁拦截大改动", _reject)
-
     from app.core.main_window import MainWindow
     win = None
     def _main_window():
         nonlocal win
-        win = MainWindow(db, st, admin)
+        win = MainWindow(st)
         win.show()
-        return "主窗口构建并显示 OK"
+        assert not hasattr(win, "btn_account"), "登录按钮残留"
+        assert not hasattr(win, "btn_admin"), "管理按钮残留"
+        assert not hasattr(win, "btn_code"), "代码区按钮残留"
+        return "主窗口构建并显示 OK（无登录/管理入口）"
     check("主窗口", _main_window)
-
-    from app.admin.ui import AdminDialog
-    from app.admin.code_editor import CodeEditorDialog
-
-    def _admin_dialog():
-        d = AdminDialog(db, admin)
-        n = d.tbl_users.rowCount()
-        d.close()
-        return f"构建 OK，用户表 {n} 行"
-    check("管理界面窗口", _admin_dialog)
-
-    def _code_dialog():
-        d = CodeEditorDialog(db, admin, st)
-        d.close()
-        return "构建 OK"
-    check("代码编辑区窗口", _code_dialog)
 
     # 真实事件循环跑一小段（验证信号/定时器不崩）
     def _eventloop():

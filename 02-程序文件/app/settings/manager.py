@@ -1,16 +1,15 @@
 """设置系统：默认值 → 主题包 → 用户设置 三层覆盖，改动实时生效（热切换）。
 
-五大维度：样式 / 分类 / 颜色 / 速度 / 效果。
+五大维度：样式 / 分类 / 颜色 / 速度 / 效果。无账号版：本地 JSON 存储。
 """
 from __future__ import annotations
 
 import json
-import sqlite3
 from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import QObject, Signal
 
-from app.core.paths import db_path
+from app.core.paths import settings_json_path
 
 # ---------------------------------------------------------------- 默认值层
 
@@ -69,15 +68,15 @@ class SettingsManager(QObject):
 
     changed = Signal(str, object)   # (key, value) 热切换信号
 
-    def __init__(self, conn: Optional[sqlite3.Connection] = None, portable: bool = False):
+    def __init__(self, conn=None, portable: bool = False):
         super().__init__()
-        self._conn = conn or sqlite3.connect(db_path())
-        self._conn.execute(
-            "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
-        self._conn.commit()
-        self._user: Dict[str, object] = {
-            k: json.loads(v) for k, v in self._conn.execute("SELECT key, value FROM settings")
-        }
+        self._path = settings_json_path()
+        self._user: Dict[str, object] = {}
+        if self._path.is_file():
+            try:
+                self._user = json.loads(self._path.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                self._user = {}
         self._portable = portable
         if portable:  # 便携版：性能优先省资源
             self._user.setdefault("speed.preload", "lazy")
@@ -98,13 +97,13 @@ class SettingsManager(QObject):
         return dict(self._user)
 
     # ---- 写入（实时生效）
+    def _flush(self) -> None:
+        self._path.write_text(
+            json.dumps(self._user, ensure_ascii=False, indent=2), encoding="utf-8")
+
     def set(self, key: str, value) -> None:
         self._user[key] = value
-        self._conn.execute(
-            "INSERT INTO settings(key, value) VALUES(?, ?)"
-            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (key, json.dumps(value)))
-        self._conn.commit()
+        self._flush()
         self.changed.emit(key, value)
 
     def apply_theme(self, theme: str) -> None:
@@ -112,8 +111,7 @@ class SettingsManager(QObject):
 
     def reset_default(self, key: str) -> None:
         self._user.pop(key, None)
-        self._conn.execute("DELETE FROM settings WHERE key = ?", (key,))
-        self._conn.commit()
+        self._flush()
         self.changed.emit(key, DEFAULTS.get(key))
 
     def reset_all(self) -> None:
