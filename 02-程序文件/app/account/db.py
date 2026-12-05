@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from pathlib import Path
 from dataclasses import dataclass
 from typing import List, Optional
 
 from app.core.paths import db_path
+from app.account.vault import Vault
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
@@ -52,29 +54,51 @@ class User:
 
 class Database:
     def __init__(self, path: Optional[str] = None):
-        self._conn = sqlite3.connect(path or str(db_path()))
+        resolved = Path(path) if path else db_path()
+        self._conn = sqlite3.connect(str(resolved))
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA)
         self._conn.commit()
+        # 敏感字段保险箱：密钥 DPAPI 加密落盘，绑定本机本账户
+        self._vault = Vault(resolved.parent)
 
     # ------------------------------------------------ 用户
     def create_user(self, username: str, password_hash: str, salt: str,
                     phone: Optional[str], email: Optional[str], role: str = "user") -> int:
+        # 手机号/邮箱加密后落库，明文不落盘
         cur = self._conn.execute(
             "INSERT INTO users(username, phone, email, password_hash, salt, role, created_at)"
             " VALUES(?,?,?,?,?,?,?)",
-            (username, phone, email, password_hash, salt, role, time.time()))
+            (username, self._vault.encrypt(phone), self._vault.encrypt(email),
+             password_hash, salt, role, time.time()))
         self._conn.commit()
         return cur.lastrowid
 
     def find_user_by(self, username: Optional[str] = None, phone: Optional[str] = None,
                      email: Optional[str] = None, include_deleted: bool = False) -> Optional[User]:
-        for key, val in (("username", username), ("phone", phone), ("email", email)):
-            if val:
-                row = self._conn.execute(
-                    f"SELECT * FROM users WHERE {key} = ?", (val,)).fetchone()
-                if row and (include_deleted or row["deleted_at"] == 0):
-                    return self._row_to_user(row)
+        # username 明文精确查找
+        if username:
+            row = self._conn.execute(
+                "SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+            if row and (include_deleted or row["deleted_at"] == 0):
+                return self._row_to_user(row)
+        # phone/email 密文存储：解密后逐个比对（用户量小，开销可忽略）
+        all_rows = self._conn.execute("SELECT * FROM users").fetchall()
+        for row in all_rows:
+            if row["deleted_at"] and not include_deleted:
+                continue
+            if phone:
+                try:
+                    if self._vault.decrypt(row["phone"]) == phone:
+                        return self._row_to_user(row)
+                except RuntimeError:
+                    pass
+            if email:
+                try:
+                    if self._vault.decrypt(row["email"]) == email:
+                        return self._row_to_user(row)
+                except RuntimeError:
+                    pass
         return None
 
     def get_user(self, uid: int) -> Optional[User]:
@@ -150,7 +174,12 @@ class Database:
             (actor, action, detail, time.time()))
         self._conn.commit()
 
-    @staticmethod
-    def _row_to_user(row: sqlite3.Row) -> User:
-        return User(row["id"], row["username"], row["phone"], row["email"],
+    def _row_to_user(self, row: sqlite3.Row) -> User:
+        # 读取时解密，供界面/校验使用；明文只在内存里短暂存在
+        def dec(v):
+            try:
+                return self._vault.decrypt(v)
+            except RuntimeError:
+                return v
+        return User(row["id"], row["username"], dec(row["phone"]), dec(row["email"]),
                     row["role"], row["created_at"])
