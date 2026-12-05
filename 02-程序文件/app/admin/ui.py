@@ -172,6 +172,23 @@ class AdminDialog(QDialog):
     def _ts(t: float) -> str:
         return time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if t else "-"
 
+    @staticmethod
+    def _mask_phone(phone: str) -> str:
+        """界面不显示完整手机号，仅保留前3后4位。"""
+        if not phone:
+            return "-"
+        return phone[:3] + "****" + phone[-4:] if len(phone) >= 7 else "****"
+
+    @staticmethod
+    def _mask_email(email: str) -> str:
+        """界面不显示完整邮箱，仅保留首字母与域名。"""
+        if not email:
+            return "-"
+        if "@" in email:
+            name, domain = email.split("@", 1)
+            return (name[:1] + "***" if name else "***") + "@" + domain
+        return "***"
+
     def _refresh_users(self):
         kw = self.ed_search.text().strip().lower()
         role_filter = {"普通用户": "user", "游客": "guest", "管理员": "admin",
@@ -184,7 +201,8 @@ class AdminDialog(QDialog):
             if kw and not any(kw in (x or "").lower() for x in
                               (u.username, u.phone, u.email)):
                 continue
-            rows.append((u.id, u.username, u.phone or "-", u.email or "-",
+            rows.append((u.id, u.username, self._mask_phone(u.phone),
+                         self._mask_email(u.email),
                          role_label(u.role), self._ts(u.created_at)))
         self._fill(self.tbl_users, rows)
         self.lbl_status.setText(f"共 {len(rows)} 个账号")
