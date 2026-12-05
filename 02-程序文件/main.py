@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from app.account import auth
@@ -29,6 +31,11 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
+
+    # 应用窗口图标（打包后随 _internal 一起分发）
+    icon_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "toolbox.ico"
+    if icon_path.is_file():
+        app.setWindowIcon(QIcon(str(icon_path)))
 
     # ---- 数据与账号
     db = Database()
